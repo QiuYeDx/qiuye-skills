@@ -251,7 +251,7 @@ npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill qiuye-smooth-
 | layoutDependency 隔离无关布局变化 | `cases/layout-dependency-isolate-indicator.md` | 祖先重排时避免未交互 indicator 上下漂移 |
 | 测量式 auto-height | `cases/measured-auto-height-content.md` | useMeasure / ResizeObserver、同一内容树 auto → auto 平滑过渡 |
 | 列表增删、Presence 与位置重排 | `cases/list-presence-layout-reorder.md` | AnimatePresence、popLayout、Flex/Grid 批量增删、退出快照与平滑重排 |
-| 容器变形过渡（Container Transform） | `cases/container-transform-morph.md` | 触发器原地扩展成面板、卡片飞向视口中央变浮层、占位 + 视觉克隆、遮罩与焦点管理 |
+| 容器变形过渡（Container Transform） | `cases/container-transform-morph.md` | 触发器原地扩展成面板、卡片飞向视口中央变浮层、图标长成全屏应用、共享元素优先、占位 + 视觉克隆、遮罩与焦点管理、逐帧验证 |
 | 鼠标驱动的分层 2.5D 视差 | `cases/pointer-layered-parallax.md` | 稳定感应区域、SVG / 图片分层、共享弹簧坐标、轻微倾斜、退出归位与减少动态效果 |
 | 连续布局过渡（Flow-aware content transitions） | `cases/continuous-layout-transitions.md` | 内容淡入淡出、真实占位伸缩、兄弟连续让位、间距与退出保留、嵌套协调；附 React + Motion 模板 |
 

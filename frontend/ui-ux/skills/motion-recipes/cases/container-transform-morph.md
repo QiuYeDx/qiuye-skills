@@ -1,13 +1,16 @@
-# Case 7: 容器变形过渡（Container Transform）：触发器原地扩展与卡片飞向视口中央
+# Case 7: 容器变形过渡（Container Transform）：原地扩展、卡片飞向视口中央与图标长成应用
 
 ## 目标
 
 实现"点击一个小元素，它平滑变形为一个更大的面板 / 浮层"的容器变形过渡（Container Transform，亦称 shared element transition / hero animation / morphing dialog）。
 
-覆盖两种拓扑：
+覆盖三种拓扑：
 
 - **策略 A（原地扩展）**：面板锚定在触发器位置，同一个容器节点 animate 宽高（例：筛选按钮 → 筛选面板）
 - **策略 B（矩形迁移）**：卡片飞向视口中央成为模态浮层，占位 + 视觉克隆 animate 矩形（例：列表卡片 → 居中详情浮层 + 遮罩阴影）
+- **策略 C（启动式缩放）**：图标 / 缩略图长成铺满屏幕或容器的应用页，关闭时缩回原图标；源元素常在会移动、缩放的容器里（例：Apple Watch 蜂窝图标 → 应用、桌面图标 → 全屏 App、相册缩略图 → 全屏查看）
+
+三种拓扑共用一条内容规则：**两端都有的元素优先共享（连续迁移），只有一端才有的内容才淡入淡出**（见原则 5）。
 
 ---
 
@@ -21,10 +24,12 @@
 - 「FAB 点击后变成对话框」
 - 「图片点击后放大到居中灯箱」
 - 「卡片和详情共用标题 / 徽章，过渡时要跟着飞」
+- 「点击 App 图标放大成全屏页面，关闭时缩回图标」「iOS / watchOS 打开应用的动画」
+- 「同一个图标在过渡里先淡出、再有一份淡入，不连贯」「关闭时只看到底色，落地后图标才突然出现」
 
-典型 UI：筛选面板、搜索框展开、内联编辑、卡片详情浮层、图片灯箱、FAB → Dialog、通知项 → 通知中心。
+典型 UI：筛选面板、搜索框展开、内联编辑、卡片详情浮层、图片灯箱、FAB → Dialog、通知项 → 通知中心、启动器图标 → 应用、缩略图 → 全屏查看。
 
-**策略选型判据（一句话）**：展开后的表面还"属于"触发器附近吗？属于 → 策略 A；要成为全局模态 → 策略 B。
+**策略选型判据**：展开后的表面还"属于"触发器附近吗？属于 → 策略 A；要成为全局模态 → 策略 B；源是一个图标式的小表面（圆形 / 圆角方块、内容就是一个字形或封面），要长成铺满屏幕 / 容器的页面，且背景同时放大让位 → 策略 C。
 
 ---
 
@@ -92,13 +97,20 @@ type OverlayPhase = "closed" | "opening" | "open" | "closing";
 
 策略 A 用 `isOpen + isInteractive` 两个状态即可，`isInteractive` 在开 / 关时都先置 false，`onAnimationComplete` 后恢复。
 
-### 5. 内容三分法：共享元素迁移、旧内容让位、新内容错峰
+### 5. 内容三分法：共享优先，其余错峰
 
-1. **共享元素**（两端都有的标题 / 徽章 / 序号）：`layoutId` + `LayoutGroup` 作用域 + `layoutCrossfade={false}`（避免双份文字重影），transition 与容器同参数
-2. **旧内容**（卡片描述、图标等非共享部分）：opening 时淡出 0.18–0.2s，closing 时恢复不透明等克隆落地
-3. **新内容**（详情数据、按钮等"卫星内容"）：从 `opacity: 0` 起步，容器基本就位后淡入；closing 时立即淡出。需要方向感时可附加小幅位移（见策略 A 的可选增强），不默认要求所有内容都移动。
+**先盘点再动手**：列出起点与终点两种状态里各有哪些元素，按「身份」配对——同一个标题、同一个图标字形、同一张封面、同一个头像 / 徽章 / 序号，即使尺寸、位置、字号不同，也是同一个元素。配对成功的一律**共享（连续迁移）**；只有一端才有的内容才淡入淡出。不要因为「终点里也画了一份」就让起点那份淡出、终点那份淡入：两份同时半透明时用户看到的是「替换」而不是「变形」，这正是过渡不连贯的主要来源。
 
-关闭回程的共享元素处理：详情侧**注销 `layoutId`**（渲染普通元素 + `invisible` 占位保尺寸），同名 `layoutId` 接力棒交回卡片侧，Motion 自动迁回，无需手写回程。
+1. **共享元素**：两端都有的元素，位置与尺寸连续迁移，全程不透明（若两端颜色 / 字重不同，只对这一个元素做局部插值，不要整体淡切）。实现方式按场景选：
+   - **`layoutId`**（策略 A / B 的标题、徽章、序号等文本或小元素）：`LayoutGroup` 作用域 + `layoutCrossfade={false}`（避免双份重影），transition 与容器同参数。
+   - **由进度值派生几何**（策略 C，或容器几何本身由逐帧样式 / 进度驱动时）：共享元素的起点矩形取自源元素，终点矩形取自终点布局中的**隐形占位**，按同一个进度插值中心与尺寸。SVG 字形、带描边或圆角的元素直接改 `width / height`，不要用 `scale` 投影——`layoutId` 的 FLIP 以 `transform: scale` 实现，描边与圆角会被一起缩放；父级几何若是逐帧写样式而非 layout 动画，子元素的投影还要额外与父级尺寸变化对齐。见策略 C 模板。
+   - 终点占位要在**终点尺寸的布局**里测量（内容区固定为终点尺寸并居中，由外壳裁切）。在起点的小尺寸下测，文字会换行，量出的位置偏差可达数像素；飞行中文字也不应随外壳宽度反复换行。
+2. **旧内容**（只在起点存在的部分，如卡片描述）：opening 时淡出 0.18–0.2s，closing 时恢复不透明等克隆落地
+3. **新内容**（只在终点存在的"卫星内容"，如详情数据、按钮、应用名称）：从 `opacity: 0` 起步，容器基本就位后淡入；closing 时立即淡出。需要方向感时可附加小幅位移（见策略 A 的可选增强），不默认要求所有内容都移动。
+
+关闭回程的共享元素处理：
+- `layoutId`：详情侧**注销 `layoutId`**（渲染普通元素 + `invisible` 占位保尺寸），同名 `layoutId` 接力棒交回卡片侧，Motion 自动迁回，无需手写回程。
+- 进度派生：进度倒放即回程，共享元素自然回到源位置；落地帧与源元素逐像素一致后再换回源元素。
 
 ### 6. 环境层：遮罩 portal + 阴影交接 + z-index 阶梯
 
@@ -322,6 +334,116 @@ function readCenteredPanelRect(contentHeight = 0) {
 </motion.h3>
 ```
 
+### 策略 C：启动式缩放（图标长成应用）
+
+图标 / 缩略图长成铺满屏幕（或容器）的页面，背景同时以图标为中心放大淡出；关闭时倒放落回图标。与策略 B 相比：源元素常在会移动、缩放的容器里（蜂窝、桌面网格），共享的是图标自己的视觉（底色、字形），终点是铺满而不是居中卡片。
+
+核心做法：
+
+1. **全程只有一个元素在变形**：从打开开始到关闭落地，源图标一直隐藏（`visibility: hidden`），不只是飞行期间；否则背景放大时源图标也在动，中途能看到两个形状。
+2. **浮层画的就是源图标**：同一套底色、高光与字形比例（如字形占图标直径的 46%）。落地帧浮层与源图标逐像素一致，同一帧卸载浮层、显示源图标，切换不可见。
+3. **一个进度值驱动全部**：`progress`（0 = 图标，1 = 应用）用临界阻尼弹簧动画；浮层矩形、圆角、共享字形、新内容透明度、背景放大都由它派生。开合天然互为镜像，中途点击直接从当前进度反向；不需要相位定时器，用 `animate(...).then()` 加运行编号在落地后卸载。
+4. **形状先保持图标的形状**：圆形图标按像素线性插值圆角，飞行中段是「圆角方块」，看起来像另一个元素。圆角取 `mix(短边 / 2, 终点圆角, p²)`：前段保持圆形 / 胶囊，接近铺满时才收成屏幕圆角。
+5. **共享字形连续迁移**：字形从图标中心（起点尺寸 = 图标直径 × 比例）移动、缩放到应用内容中的位置（终点由隐形占位测量），全程不透明；只有应用名称、操作等新内容按进度区间淡入。
+6. **起点矩形避开按压反馈**：按下时缩小（`scale(0.9)`）的元素在 click 时还没恢复，量出来偏小，落地后会「跳大」一下。测量不含按压缩放的定位元素，或在按压恢复后再测。
+7. **背景放大**：背景容器以图标中心为 `transform-origin`，`scale: 1 + 1.4p`、`opacity: 1 - smoothstep(0, 0.7, p)`，与浮层同进度。
+
+```tsx
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smoothstep = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+const SPRING = { type: "spring" as const, duration: 0.5, bounce: 0 };
+const CONTENT_FADE = [0.5, 0.85] as const; // 只作用于非共享内容
+const ICON_GLYPH_RATIO = 0.46; // 与源图标的字形比例一致
+const APP_GLYPH_SIZE = 56; // 终点字形尺寸（与占位一致）
+
+// 宿主：持有进度、隐藏源图标、驱动背景放大
+const progress = useMotionValue(0);
+const runRef = useRef(0);
+function open(item: Item, iconEl: HTMLElement /* 不含按压缩放的定位元素 */) {
+  const screen = screenRef.current!.getBoundingClientRect();
+  const r = iconEl.getBoundingClientRect();
+  setHiddenId(item.id);
+  setLaunch({ item, rect: { left: r.left - screen.left, top: r.top - screen.top, size: r.width },
+    screen: { width: screen.width, height: screen.height } });
+  runRef.current++;
+  animate(progress, 1, SPRING);
+}
+function close() {
+  const run = ++runRef.current;
+  animate(progress, 0, SPRING).then(() => {
+    if (runRef.current !== run) return; // 中途又被打开
+    setLaunch(null);
+    setHiddenId(null); // 与浮层卸载同一帧换回源图标
+  });
+}
+const zoomScale = useTransform(progress, (p) => 1 + 1.4 * p);
+const zoomOpacity = useTransform(progress, (p) => 1 - smoothstep(0, 0.7, p));
+// <motion.div style={{ transformOrigin: iconCenter, scale: zoomScale, opacity: zoomOpacity }}>{grid}</motion.div>
+// grid 中：renderIcon(item, { hidden: item.id === hiddenId })
+
+// 浮层：同一个元素从图标长成应用
+function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
+  const { rect, screen, item } = launch;
+  const slotRef = useRef<HTMLSpanElement>(null);
+  const slot = useRef({ x: 0, y: 0 }); // 终点字形中心相对浮层中心的偏移
+  useLayoutEffect(() => {
+    const el = slotRef.current!;
+    const box = el.offsetParent as HTMLElement; // 固定为终点尺寸的内容区
+    slot.current = {
+      x: el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2,
+      y: el.offsetTop + el.offsetHeight / 2 - box.clientHeight / 2,
+    };
+  }, []);
+  const box = (p: number) => ({
+    left: mix(rect.left, 0, p), top: mix(rect.top, 0, p),
+    width: mix(rect.size, screen.width, p), height: mix(rect.size, screen.height, p),
+  });
+  const glyph = (p: number) => {
+    const { width: w, height: h } = box(p);
+    const size = mix(rect.size * ICON_GLYPH_RATIO, APP_GLYPH_SIZE, p);
+    return { size, left: w / 2 + slot.current.x * p - size / 2, top: h / 2 + slot.current.y * p - size / 2 };
+  };
+  const style = {
+    left: useTransform(progress, (p) => box(p).left),
+    top: useTransform(progress, (p) => box(p).top),
+    width: useTransform(progress, (p) => box(p).width),
+    height: useTransform(progress, (p) => box(p).height),
+    borderRadius: useTransform(progress, (p) => {
+      const { width: w, height: h } = box(p);
+      return mix(Math.min(w, h) / 2, radius, p * p); // 前段保持圆形
+    }),
+  };
+  const glyphStyle = {
+    left: useTransform(progress, (p) => glyph(p).left),
+    top: useTransform(progress, (p) => glyph(p).top),
+    width: useTransform(progress, (p) => glyph(p).size),
+    height: useTransform(progress, (p) => glyph(p).size),
+  };
+  const contentOpacity = useTransform(progress, (p) => smoothstep(...CONTENT_FADE, p));
+
+  return (
+    // iconBackground：与源图标完全相同的底色 / 高光，落地帧才能逐像素一致
+    <motion.button className="absolute overflow-hidden" style={{ ...iconBackground(item), ...style }} onClick={onClose}>
+      {/* 共享字形：全程不透明 */}
+      <motion.span aria-hidden className="absolute flex" style={glyphStyle}>
+        <item.icon className="size-full" />
+      </motion.span>
+      {/* 终点布局：固定为终点尺寸并居中，由浮层裁切；字形位置只放隐形占位 */}
+      <span className="absolute top-1/2 left-1/2 flex flex-col items-center justify-center gap-3"
+        style={{ width: screen.width, height: screen.height, marginLeft: -screen.width / 2, marginTop: -screen.height / 2 }}>
+        <span ref={slotRef} aria-hidden className="invisible size-14 shrink-0" />
+        <motion.span style={{ opacity: contentOpacity }}>{/* 应用名称、操作等非共享内容 */}</motion.span>
+      </span>
+    </motion.button>
+  );
+}
+```
+
+减少动态效果：浮层矩形固定为终点、`opacity = p` 原地淡入淡出，共享字形直接放在终点，背景不放大。
+
 ---
 
 ## AI Agent 执行步骤
@@ -330,20 +452,23 @@ function readCenteredPanelRect(contentHeight = 0) {
 
 - 面板锚定触发器（Popover 型）→ 策略 A
 - 终点在视口中央 / 需要遮罩的模态 → 策略 B
+- 图标 / 缩略图长成铺满的页面，背景随之放大让位 → 策略 C
 
 ### Step 2: 搭建几何骨架
 
 - 策略 A：定位锚 + 单容器 + 隐形测量节点 + 面板内容 ResizeObserver
 - 策略 B：列表 `relative` 坐标系 + 占位按钮 + 视觉克隆 + 矩形测量（ResizeObserver + scroll/resize + live rect 兜底）+ `readCenteredPanelRect`
+- 策略 C：屏幕 / 容器坐标系 + 起点矩形（不含按压缩放）+ 浮层（复刻源图标视觉）+ 终点布局（固定终点尺寸）与隐形占位
 
 ### Step 3: 建立状态机
 
 - 策略 A：`isOpen` + `isInteractive`（开关都先置 false，`onAnimationComplete` 恢复）
 - 策略 B：`closed / opening / open / closing` + 开关定时器（约 520ms / 600ms，reduced motion 时为 0）；closing 时重测 trigger rect
+- 策略 C：一个 `progress` MotionValue + 弹簧；`animate(...).then()` 加运行编号在落地后卸载浮层并显示源元素
 
 ### Step 4: 编排内容
 
-- 列出共享元素（两端都有的），套 `layoutId` + `layoutCrossfade={false}`，放进 `LayoutGroup`
+- 盘点两端元素并按身份配对；配对成功的全部共享，不做淡出淡入。文本 / 小元素（A、B）套 `layoutId` + `layoutCrossfade={false}`，放进 `LayoutGroup`；几何由进度驱动或是 SVG 字形（C）时，用进度插值起点矩形与终点占位矩形
 - 旧内容 opening 淡出、closing 恢复；新内容延迟淡入、closing 立即淡出
 - 仅在原地交叉淡入淡出缺少衔接感时，尝试策略 A 的方向位移增强并对比；已有自然节奏的组件保留原效果
 - 关闭回程：详情侧注销 layoutId（普通元素 + `invisible`）
@@ -358,6 +483,14 @@ function readCenteredPanelRect(contentHeight = 0) {
 ### Step 6: 逐帧验证
 
 双向过渡各采样首帧（约 16ms）、中间态（80–300ms）、结束帧，检查容器几何、共享元素、旧 / 新内容、遮罩与阴影；收起最后一帧与卡片恢复后的 computed `box-shadow` 应逐值一致。
+
+逐帧数据比截图更可靠：在页面里挂一个 `requestAnimationFrame` 循环，每帧记录源元素是否可见、浮层矩形与源元素矩形的差、共享元素与源 / 终点占位的差、新内容透明度，再统计：
+
+- 源元素与浮层同时可见的帧数应为 0（策略 B / C）；
+- 落地帧浮层与源元素的位置、尺寸差 ≤ 0.5px，共享元素与源元素的对应部分重合，新内容透明度为 0；
+- 打开停稳后共享元素与终点占位重合；共享元素在每一帧都可见。
+
+要看真实帧可用 CDP `Page.startScreencast` 连续录制再拼成接触表。不要靠改写 `performance.now` 放慢时间：Motion 的帧循环同时使用 rAF 时间戳与 `performance.now`，只改一个会让动画直接跳到终点，录到的是假象。
 
 策略 A 额外检查：hover 后点击展开；关闭后指针停在触发器最终位置；过渡中移入 / 移出。浅色、深色下都检查触发器局部底色与外壳描边（见坑 10），不要只截图静止终态。
 
@@ -440,6 +573,44 @@ function readCenteredPanelRect(contentHeight = 0) {
 
 不要仅通过缩短动画、给触发器补圆角或延长背景 transition 掩盖问题：这些调整无法让固定尺寸的子背景与正在变形的外壳保持一致。此建议针对共用外壳的变形触发器，不限制普通按钮或面板内部控件的 hover 样式。
 
+### 坑 11: 两端都有的元素先淡出、再由另一份淡入
+
+**症状**：同一个图标 / 标题在过渡中途变成两份半透明叠在一起，或先消失再出现，像「替换」而不是「变形」。
+
+**原因**：只把起点内容和终点内容当成两组整体交叉淡入淡出，没有按身份配对共享元素。
+
+**修复**：盘点两端元素，配对成功的共享连续迁移、全程不透明（见原则 5）；只对一端才有的内容淡入淡出。
+
+### 坑 12: 关闭时只看到底色，落地后源元素才突然出现
+
+**原因**：浮层只有底色，源元素的视觉（字形、封面）在浮层里没有，或在关闭最后才淡入；落地卸载浮层时源元素才露出来。
+
+**修复**：浮层复刻源元素的视觉，且共享部分全程可见；落地帧与源元素逐像素一致后再切换。
+
+### 坑 13: 飞行中能看到两个形状
+
+**原因**：浮层在飞，源元素仍可见并随背景一起移动 / 放大。
+
+**修复**：从打开到关闭落地，源元素一直隐藏；只在浮层卸载的同一帧恢复。
+
+### 坑 14: 圆形图标飞行中变成圆角方块
+
+**原因**：圆角按像素从 `size / 2` 线性插值到终点圆角，尺寸变大后圆角相对变小。
+
+**修复**：圆角取 `mix(min(w, h) / 2, 终点圆角, p²)`，前段保持圆形 / 胶囊，接近铺满时才收成终点圆角。
+
+### 坑 15: 落地后源元素「跳大」一点
+
+**原因**：起点矩形在 click 时测量，源元素的按压缩放（如 `scale(0.9)`）还没恢复，矩形偏小。
+
+**修复**：测量不含按压缩放的定位元素（组件把它作为回调参数交出），或等按压恢复后再测。
+
+### 坑 16: 共享元素停稳后偏离终点几个像素
+
+**原因**：终点占位在起点的小尺寸下测量，文字换行让内容列变高，占位位置随之偏移。
+
+**修复**：终点内容区固定为终点尺寸并居中，由外壳裁切；用 `offsetLeft / offsetTop`（不受 transform 影响）测量占位。
+
 ---
 
 ## 动效参数建议
@@ -452,6 +623,7 @@ function readCenteredPanelRect(contentHeight = 0) {
 | 旧内容淡出 | `0.1–0.2s`，无 delay |
 | 遮罩 | 进 `0.32s` + delay `0.12s` / 退 `0.18s` |
 | 相位定时器 | opening → open 约 `520ms`；closing → closed 约 `600ms` |
+| 策略 C 进度 | `spring`，`duration: 0.5`，`bounce: 0`；新内容进度区间 `0.5–0.85`；背景 `scale 1 → 2.4`，`opacity` 在进度 `0–0.7` 内淡出；圆角 `mix(短边 / 2, 终点圆角, p²)` |
 
 ---
 
@@ -465,7 +637,9 @@ function readCenteredPanelRect(contentHeight = 0) {
 - [ ] 过渡中面板 / 浮层内容不可点击、不可 Tab 聚焦
 - [ ] 页面滚动后再打开，克隆起点仍精确覆盖卡片
 - [ ] 窗口 resize 后关闭，克隆飞回正确位置
+- [ ] 两端都有的元素都以共享方式连续迁移，没有「一份淡出、一份淡入」；只有单端内容淡入淡出
 - [ ] 共享元素双向迁移连续，无重影、无闪回
+- [ ] 策略 C：源元素与浮层同时可见的帧数为 0；落地帧与源元素逐像素一致（≤ 0.5px），共享元素全程可见；圆形起点飞行中保持圆形；中途点击可从当前进度反向
 - [ ] 遮罩淡入淡出平滑，backdrop-filter 正常过渡，点击遮罩可关闭
 - [ ] Escape 可关闭；关闭后焦点回到触发器且页面不跳动
 - [ ] 浮层打开时背景不可滚动，浮层内部可滚动
@@ -481,9 +655,10 @@ function readCenteredPanelRect(contentHeight = 0) {
 ```text
 已完成容器变形过渡（Container Transform）：
 
-- 采用[策略 A 原地扩展 / 策略 B 矩形迁移]：容器几何由数值驱动的 spring 完成，无缩放失真。
+- 采用[策略 A 原地扩展 / 策略 B 矩形迁移 / 策略 C 启动式缩放]：容器几何由数值驱动的 spring（策略 C 为单一进度值）完成，无缩放失真。
 - [策略 B] 占位按钮保持布局与无障碍语义，视觉克隆负责飞行；关闭时重测触发器矩形作为返回目标。
-- 共享元素（标题 / 徽章）通过 layoutId + layoutCrossfade={false} 在两端连续迁移；其余内容错峰淡入淡出。
+- 已盘点两端元素：共享元素（标题 / 徽章 / 图标字形）通过 [layoutId + layoutCrossfade={false} / 进度派生的矩形插值] 连续迁移；只有单端内容错峰淡入淡出。
+- 逐帧数据：源元素与浮层同时可见帧数、落地帧偏差、共享元素与终点占位偏差。
 - 遮罩经 portal 渲染并以 CSS 变量动画 backdrop-filter；阴影为共享静止阴影 + `--lift` 悬浮阴影，落地前归零。
 - 已覆盖焦点管理、Escape / 遮罩关闭、滚动锁定与 reduced motion。
 ```
