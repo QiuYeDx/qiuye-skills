@@ -26,6 +26,7 @@
 - 「卡片和详情共用标题 / 徽章，过渡时要跟着飞」
 - 「点击 App 图标放大成全屏页面，关闭时缩回图标」「iOS / watchOS 打开应用的动画」
 - 「同一个图标在过渡里先淡出、再有一份淡入，不连贯」「关闭时只看到底色，落地后图标才突然出现」
+- 「详情浮层按住往下拖能关闭，背后的列表露出来」「下拉关闭弹回途中再按住会跳」
 
 典型 UI：筛选面板、搜索框展开、内联编辑、卡片详情浮层、图片灯箱、FAB → Dialog、通知项 → 通知中心、启动器图标 → 应用、缩略图 → 全屏查看。
 
@@ -444,6 +445,65 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 
 减少动态效果：浮层矩形固定为终点、`opacity = p` 原地淡入淡出，共享字形直接放在终点，背景不放大。
 
+### 可选增强：拖动关闭（策略 B / C）
+
+打开后按住浮层往下拖：浮层跟着手指缩小、下移，背后的内容逐渐露出；松手时拖得够远或甩得够快就飞回源元素，否则弹回；弹回途中可以再次接住。它是在策略 B / C 的几何之上叠加一层由手势驱动的偏移，不改变原有的打开 / 关闭编排。
+
+1. **只在合适时接管**：手势开始时内容滚动在顶部，且移动以纵向下拉为主（约 6px 后判断方向）；横向或向上滑动、内容可滚动时交给原生滚动。浮层上 `touch-action: none`（或在可滚动区域上非 passive 的 `touchmove` 中 `preventDefault`），Pointer Events 让鼠标与触屏共用一套逻辑。
+2. **跟手但有阻尼**：拖动偏移 `d` 映射为 `scale = 1 - 0.25·d / (d + 260)` 与 `y = 0.35·d`（缩放原点在顶部），越往下越沉；遮罩 / 背景随 `d` 渐显（如遮罩不透明度 × `(1 - d / 320)`），让用户看到「下面还有列表」。向上拖用橡皮筋。
+3. **接住时从当前值继续**：`pointerdown` 时先 `drag.stop()`，把当前偏移记为起点，之后 `drag = 起点 + 手指位移`。若每次按下都从 0 开始计算，弹回途中再次按住会跳。
+4. **松手按投影判定**：速度取最近约 100ms 的指针采样（松手前 50ms 内没有移动视为 0），按 Apple 的减速投影 `d + (v / 1000)·0.998 / (1 - 0.998)` 估算落点；落点超过阈值（如 140px）且速度不向上 → 关闭，否则带着松手速度弹回（spring `velocity`）。不要只用最后一帧的速度，噪声很大。
+5. **关闭从拖动后的状态起飞**：几何（策略 B 的矩形 / 策略 C 的进度）飞回源元素的同时，`drag` 以同一条弹簧、带着松手速度回到 0；起飞第一帧就是松手时缩小、下移的样子，不会先「弹回原尺寸」再飞走。
+6. **减少动态效果**：拖动仍然 1:1 跟手（直接操作），松手后的关闭改为原地淡出。
+
+```tsx
+const DECELERATION = 0.998;
+const project = (v: number) => ((v / 1000) * DECELERATION) / (1 - DECELERATION);
+const DISMISS_DISTANCE = 140;
+const rubberBand = (o: number, dim: number, c = 0.55) => (o * dim * c) / (dim + c * o);
+
+const drag = useMotionValue(0);
+const dragScale = useTransform(drag, (d) => 1 - (0.25 * Math.max(0, d)) / (Math.max(0, d) + 260));
+const dragY = useTransform(drag, (d) => d * 0.35);
+// <motion.div style={{ ...geometry, scale: dragScale, y: dragY, transformOrigin: "50% 0%" }} className="touch-none" />
+
+const gesture = useRef<{ id: number; startY: number; base: number; samples: { t: number; y: number }[] } | null>(null);
+
+function onPointerDown(e: React.PointerEvent<HTMLElement>) {
+  if (scrollRef.current && scrollRef.current.scrollTop > 0) return; // 内容未在顶部：交给滚动
+  drag.stop(); // 弹回途中接住：从当前值继续
+  gesture.current = { id: e.pointerId, startY: e.clientY, base: drag.get(), samples: [{ t: e.timeStamp, y: e.clientY }] };
+  e.currentTarget.setPointerCapture(e.pointerId);
+}
+
+function onPointerMove(e: React.PointerEvent) {
+  const g = gesture.current;
+  if (!g || g.id !== e.pointerId) return;
+  const raw = g.base + (e.clientY - g.startY);
+  drag.set(raw >= 0 ? raw : -rubberBand(-raw, 100)); // 向上拉：橡皮筋
+  g.samples.push({ t: e.timeStamp, y: e.clientY });
+  while (g.samples.length > 2 && e.timeStamp - g.samples[0].t > 100) g.samples.shift();
+}
+
+function onPointerUp(e: React.PointerEvent) {
+  const g = gesture.current;
+  if (!g || g.id !== e.pointerId) return;
+  gesture.current = null;
+  const first = g.samples[0];
+  const last = g.samples[g.samples.length - 1];
+  const velocity =
+    last.t > first.t && e.timeStamp - last.t < 50 ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0;
+  if (velocity >= 0 && drag.get() + project(velocity) > DISMISS_DISTANCE) {
+    animate(drag, 0, { ...SPRING, velocity }); // 与几何同一条弹簧，从当前缩小状态起飞
+    close(); // 策略 B：切到 closing 相位；策略 C：animate(progress, 0, SPRING)
+  } else {
+    animate(drag, 0, { ...SPRING, velocity }); // 带着松手速度弹回
+  }
+}
+```
+
+实测（Chromium）：弹回途中再次按住时偏移仍为 31px 并从此继续，没有归零；以约 550px/s 甩下松手，投影落点约 417px，判定关闭，松手后第一帧与最后一个拖动帧相差 0.6px。
+
 ---
 
 ## AI Agent 执行步骤
@@ -478,6 +538,7 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 - 遮罩 portal + CSS 变量 backdrop-filter + 点击关闭
 - 阴影交接：克隆自身 `box-shadow` = 共享静止阴影 + `--lift` 悬浮阴影（见 frontend-pitfalls Case 3）
 - Escape 关闭、focus trap、焦点还原 `preventScroll`、滚动锁定（拦截 wheel/touchmove，放行浮层内部）
+- 拖动关闭（可选，策略 B / C）：按「可选增强：拖动关闭」接入手势，内容滚动到顶部才接管
 - `useReducedMotion` 全链路归零时长
 
 ### Step 6: 逐帧验证
@@ -611,6 +672,28 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 
 **修复**：终点内容区固定为终点尺寸并居中，由外壳裁切；用 `offsetLeft / offsetTop`（不受 transform 影响）测量占位。
 
+### 坑 17: 下拉关闭弹回途中再次按住，浮层跳一下
+
+**原因**：每次按下都把拖动偏移从 0 开始计算，而弹回动画还没结束，偏移仍有值。
+
+**修复**：`pointerdown` 时 `drag.stop()` 并以当前值作为起点（见「可选增强：拖动关闭」第 3 点）。
+
+### 坑 18: 轻轻一甩不关闭，或慢慢松手却关闭了
+
+**原因**：只用最后一帧的速度或只看位移判定。
+
+**修复**：速度取最近 ~100ms 的采样，松手前 50ms 未移动视为 0；按投影落点判定，并要求速度不向上。
+
+### 坑 19: 下拉关闭和浮层内部滚动打架
+
+**修复**：只在内容滚动到顶部、且以纵向下拉为主时接管；其余情况交给原生滚动。
+
+### 坑 20: 松手关闭时浮层先弹回原尺寸再飞走
+
+**原因**：判定关闭后立即把拖动偏移归零（`jump(0)`）或用单独的快速动画归零。
+
+**修复**：偏移与几何用同一条弹簧、带着松手速度一起回到 0，从当前缩小下移的状态连续飞回源元素。
+
 ---
 
 ## 动效参数建议
@@ -623,6 +706,7 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 | 旧内容淡出 | `0.1–0.2s`，无 delay |
 | 遮罩 | 进 `0.32s` + delay `0.12s` / 退 `0.18s` |
 | 相位定时器 | opening → open 约 `520ms`；closing → closed 约 `600ms` |
+| 拖动关闭 | 缩放 `1 - 0.25·d/(d+260)`、位移 `0.35·d`；投影落点阈值约 `140px`；关闭 / 弹回与几何同一条弹簧并带松手速度 |
 | 策略 C 进度 | `spring`，`duration: 0.5`，`bounce: 0`；新内容进度区间 `0.5–0.85`；背景 `scale 1 → 2.4`，`opacity` 在进度 `0–0.7` 内淡出；圆角 `mix(短边 / 2, 终点圆角, p²)` |
 
 ---
@@ -639,6 +723,7 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 - [ ] 窗口 resize 后关闭，克隆飞回正确位置
 - [ ] 两端都有的元素都以共享方式连续迁移，没有「一份淡出、一份淡入」；只有单端内容淡入淡出
 - [ ] 共享元素双向迁移连续，无重影、无闪回
+- [ ] 拖动关闭（若有）：只在内容位于顶部时接管；弹回途中再次按住不跳；按投影判定关闭 / 弹回；关闭从拖动后的状态连续起飞
 - [ ] 策略 C：源元素与浮层同时可见的帧数为 0；落地帧与源元素逐像素一致（≤ 0.5px），共享元素全程可见；圆形起点飞行中保持圆形；中途点击可从当前进度反向
 - [ ] 遮罩淡入淡出平滑，backdrop-filter 正常过渡，点击遮罩可关闭
 - [ ] Escape 可关闭；关闭后焦点回到触发器且页面不跳动

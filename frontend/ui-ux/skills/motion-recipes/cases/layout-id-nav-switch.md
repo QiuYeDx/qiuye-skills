@@ -1,5 +1,7 @@
 # Case 1: 使用 Motion `layoutId` 实现导航切换动效与内容过渡
 
+> 本 case 的内容过渡是 `mode="wait"` 的方向淡入（旧内容先走、新内容再来），适合 Nav / Tabs 的简单内容区。需要 Material 共享轴（新旧内容同时沿轴移动、可连点与中途反向）或淡出穿过时，改读 [Case 10](material-fade-through-shared-axis.md)。
+
 ## 目标
 
 使用 Motion 的 `layoutId` 实现活跃态指示器在多个导航项之间的平滑过渡，并为内容区域添加方向感知的进入/退出动画。

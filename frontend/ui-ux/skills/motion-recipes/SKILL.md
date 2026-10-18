@@ -3,9 +3,10 @@ name: motion-recipes
 description: >-
   Motion (motion/react, framer-motion) 动效实现案例集：layoutId 导航与共享元素、AnimatePresence
   内容切换、auto-height 与连续布局过渡、列表增删重排、容器变形（卡片 / 按钮展开成面板、图标长成应用）、
+  Material 淡出穿过 / 共享轴、
   鼠标分层视差。每个 case 含模板代码、坑位与验收清单。Use when implementing or fixing a concrete
   Motion animation such as layout animation, dynamic height, popLayout, layoutDependency,
-  shared element, container transform or pointer parallax, including “内容撑开时下面元素不要瞬移”.
+  shared element, container transform, fade through / shared axis or pointer parallax, including “内容撑开时下面元素不要瞬移”.
   Not for naming an effect or auditing motion across an app.
 ---
 
@@ -41,7 +42,8 @@ description: >-
 | 以上任一，且同时要求“内容淡入淡出 + 真实占位伸缩 + 下方兄弟连续让位”，或有嵌套展开、草稿保留、条件间距 | Case 9（按其中的最小分支回到 2 / 5 / 6） |
 | Nav / Tabs 活跃态滑块 | Case 1；祖先重排导致指示器漂移见 Case 4 |
 | 两个视图共有元素迁移，其余内容错峰进退 | Case 3 |
-| 小元素变形成面板 / 卡片飞到中央成浮层 / 图标长成全屏应用 | Case 7 |
+| 小元素变形成面板 / 卡片飞到中央成浮层 / 图标长成全屏应用（含拖动关闭） | Case 7 |
+| 同一区域内容互换：无关内容（标签）/ 前后步骤 / 进入下一级 | Case 10 |
 | 卡片插画跟随鼠标的分层视差 | Case 8 |
 
 ---
@@ -102,7 +104,8 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 4 | 用 layoutDependency 隔离无关布局变化 | [cases/layout-dependency-isolate-indicator.md](cases/layout-dependency-isolate-indicator.md) | `layoutDependency`、Segmented Control / Tabs 选中指示器、祖先高度变化、未交互控件上下漂移 |
 | 5 | 测量内容高度并平滑动画 auto → auto | [cases/measured-auto-height-content.md](cases/measured-auto-height-content.md) | `useMeasure`、`ResizeObserver`、同一内容树动态增减、异步内容 / 校验信息 / 响应式换行、精确高度裁剪 |
 | 6 | 列表增删、Presence 与位置重排 | [cases/list-presence-layout-reorder.md](cases/list-presence-layout-reorder.md) | `AnimatePresence`、`popLayout`、`layout="position"`、Flex/Grid 批量增删、旧坐标退出快照、首帧 paint、快速切换 |
-| 7 | 容器变形过渡（Container Transform） | [cases/container-transform-morph.md](cases/container-transform-morph.md) | 触发器原地扩展成面板、卡片飞向视口中央变浮层、图标长成全屏应用（启动式缩放）、共享元素优先（layoutId / 进度派生矩形）、占位 + 视觉克隆、相位状态机 / 单一进度值、遮罩 / 阴影交接 / 焦点管理、逐帧验证 |
+| 7 | 容器变形过渡（Container Transform） | [cases/container-transform-morph.md](cases/container-transform-morph.md) | 触发器原地扩展成面板、卡片飞向视口中央变浮层、图标长成全屏应用（启动式缩放）、共享元素优先（layoutId / 进度派生矩形）、占位 + 视觉克隆、相位状态机 / 单一进度值、拖动关闭（投影判定、接住不跳）、遮罩 / 阴影交接 / 焦点管理、逐帧验证 |
+| 10 | Material 内容切换：淡出穿过与共享轴 | [cases/material-fade-through-shared-axis.md](cases/material-fade-through-shared-axis.md) | Fade Through、Shared Axis X / Y / Z、按内容关系选模式、共有元素常驻、叠放 + sync 同时进退、连点与中途反向、方向 custom、Material 时序 |
 | 8 | 鼠标驱动的分层 2.5D 视差 | [cases/pointer-layered-parallax.md](cases/pointer-layered-parallax.md) | 卡片配图跟随鼠标、SVG / 图片分层、共享弹簧坐标、轻微倾斜、退出归位、减少动态效果；不用于滚动视差 |
 | 9 | 连续布局过渡（Flow-aware content transitions） | [cases/continuous-layout-transitions.md](cases/continuous-layout-transitions.md) | 内容淡入淡出、真实占位伸缩、相邻元素让位、退出与草稿保留、条件间距、嵌套跟随；附独立组件模板 |
 
@@ -122,7 +125,8 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 「没动过的 Segmented Control 高亮在别处重排时上下漂」 | 4 |
 | 「内容增加后卡片 / 抽屉要平滑长开」「useMeasure / ResizeObserver 做 auto height」 | 5 |
 | 「删掉的标签原地淡出，其他平滑补位」「批量增删分两批消失」「快速筛选残留副本」 | 6 |
-| 「筛选按钮原地展开成面板」「卡片飞到中央变详情浮层」「点图标放大成全屏 App，关闭缩回」「同一个图标先淡出再淡入，不连贯」 | 7 |
+| 「筛选按钮原地展开成面板」「卡片飞到中央变详情浮层」「点图标放大成全屏 App，关闭缩回」「同一个图标先淡出再淡入，不连贯」「详情浮层按住下拉关闭」 | 7 |
+| 「底部标签切换内容要过渡但不要左右滑」「步骤前进后退要有方向，后退反过来」「进入子页面要有纵深感」「连点标签动画排队 / 乱掉」 | 10 |
 | 「配图跟随鼠标有立体层次」「layered / pointer parallax、card tilt」 | 8 |
 | 「内容一边淡入一边撑开，下面元素别瞬移」「外框平滑但里面还闪」「间距最后不要突然消失」「主动变化和被动让位都要有始有终」 | 9 |
 
