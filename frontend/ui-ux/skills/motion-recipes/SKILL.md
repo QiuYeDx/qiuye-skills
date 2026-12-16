@@ -3,10 +3,10 @@ name: motion-recipes
 description: >-
   Motion (motion/react, framer-motion) 动效实现案例集：layoutId 导航与共享元素、AnimatePresence
   内容切换、auto-height 与连续布局过渡、列表增删重排、容器变形（卡片 / 按钮展开成面板、图标长成应用）、
-  Material 淡出穿过 / 共享轴、
-  鼠标分层视差。每个 case 含模板代码、坑位与验收清单。Use when implementing or fixing a concrete
-  Motion animation such as layout animation, dynamic height, popLayout, layoutDependency,
-  shared element, container transform, fade through / shared axis or pointer parallax, including “内容撑开时下面元素不要瞬移”.
+  Material 淡出穿过 / 共享轴、共享浮层换目标、鼠标分层视差；另附通用手感准则：入场、退场、切换、
+  打断与收尾。Use when implementing or fixing a concrete Motion animation such as layout animation,
+  dynamic height, popLayout, shared element, container transform, fade through / shared axis or
+  pointer parallax, or when an existing transition feels 生硬、不跟手、一顿一顿、快速操作时乱飞.
   Not for naming an effect or auditing motion across an app.
 ---
 
@@ -16,7 +16,7 @@ description: >-
 
 ## 使用方式
 
-本 Skill 是索引型文档，具体实现细节在 `cases/` 子目录中。
+本 Skill 是索引型文档：`cases/` 按场景给出完整实现，[references/motion-feel.md](references/motion-feel.md) 是与场景无关的手感准则。
 
 **Agent 执行流程：**
 
@@ -25,7 +25,11 @@ description: >-
 3. 按 case 中的「AI Agent 执行步骤」逐步实施。
 4. 完成后按 case 中的「验收清单」逐项检查。
 
-如果没有完全匹配的 case，选择最接近的 case 作为基础，结合通用原则进行调整。
+**以下情况先读 [动效手感准则](references/motion-feel.md)**，通常不必再读 case：
+
+- 动效已经有了，要打磨「生硬、突兀、不跟手、一顿一顿、乱飞」——按准则开头的现象表定位，只改命中的条目。
+- 没有匹配的 case，需要自己设计入场、退场或切换。
+- 元素会被高频触发或中途打断（悬停、扫动、拖动、键盘连按）——至少读「打断与连续触发」。
 
 ---
 
@@ -45,6 +49,8 @@ description: >-
 | 小元素变形成面板 / 卡片飞到中央成浮层 / 图标长成全屏应用（含拖动关闭） | Case 7 |
 | 同一区域内容互换：无关内容（标签）/ 前后步骤 / 进入下一级 | Case 10 |
 | 卡片插画跟随鼠标的分层视差 | Case 8 |
+| 多个目标共用一个浮层，在目标之间滑动并变形 | Case 11 |
+| 动效已有，但手感生硬、打断时停顿或乱飞 | [手感准则](references/motion-feel.md) |
 
 ---
 
@@ -71,6 +77,8 @@ import { motion, AnimatePresence } from "framer-motion";
 | 克制 | `{ type: "spring", duration: 0.28, bounce: 0.08 }` | 管理后台、设置页 |
 | 标准 | `{ type: "spring", duration: 0.35, bounce: 0.15 }` | 通用 UI |
 | 活泼 | `{ type: "spring", duration: 0.42, bounce: 0.22 }` | 营销页、趣味交互 |
+
+以上适合一次走完的动画。**会被中途换目标的运动**改用 `stiffness` / `damping`：时间定义的弹簧不继承速度，每次打断都会先顿一下。换算函数与实测对比见[手感准则「打断与连续触发」](references/motion-feel.md#打断与连续触发)。
 
 ### Ease 常量定义
 
@@ -108,6 +116,7 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 10 | Material 内容切换：淡出穿过与共享轴 | [cases/material-fade-through-shared-axis.md](cases/material-fade-through-shared-axis.md) | Fade Through、Shared Axis X / Y / Z、按内容关系选模式、共有元素常驻、叠放 + sync 同时进退、连点与中途反向、方向 custom、Material 时序 |
 | 8 | 鼠标驱动的分层 2.5D 视差 | [cases/pointer-layered-parallax.md](cases/pointer-layered-parallax.md) | 卡片配图跟随鼠标、SVG / 图片分层、共享弹簧坐标、轻微倾斜、退出归位、减少动态效果；不用于滚动视差 |
 | 9 | 连续布局过渡（Flow-aware content transitions） | [cases/continuous-layout-transitions.md](cases/continuous-layout-transitions.md) | 内容淡入淡出、真实占位伸缩、相邻元素让位、退出与草稿保留、条件间距、嵌套跟随；附独立组件模板 |
+| 11 | 共享浮层换目标 | [cases/shared-surface-retargeting.md](cases/shared-surface-retargeting.md) | Tooltip 组 / 导航下拉 / 图表读数共用一个浮层、滑动变形、内容交叉淡入、节奏插值、按帧采样速度、边缘渐隐；附组件模板 |
 
 > 更多 case 持续补充中。新增 case 请参考 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -129,6 +138,8 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 「底部标签切换内容要过渡但不要左右滑」「步骤前进后退要有方向，后退反过来」「进入子页面要有纵深感」「连点标签动画排队 / 乱掉」 | 10 |
 | 「配图跟随鼠标有立体层次」「layered / pointer parallax、card tilt」 | 8 |
 | 「内容一边淡入一边撑开，下面元素别瞬移」「外框平滑但里面还闪」「间距最后不要突然消失」「主动变化和被动让位都要有始有终」 | 9 |
+| 「提示在按钮之间滑过去，不要一个个闪」「导航下拉在菜单之间平滑变形」「快速划过时浮层乱飞」 | 11 |
+| 「动画有点生硬 / 不够自然」「连续操作时一顿一顿」「最后会跳一下」「切换像闪了一下」 | [手感准则](references/motion-feel.md) |
 
 Case 9 是本 Skill 的效果约定名（连续布局过渡），不是 Motion API；组合实现可用 [组件模板](assets/flow-transition.tsx)。
 
@@ -140,9 +151,7 @@ Case 9 是本 Skill 的效果约定名（连续布局过渡），不是 Motion A
 
 1. 从最接近的 case 中提取可复用的模式（如 `layoutId` 层级策略、`AnimatePresence` 用法）。
 2. 结合「通用原则」中的参数和规范。
-3. 遵循以下通用动效设计模式：
-   - 进入动画：`opacity: 0 → 1` + 轻微位移（4–12px）
-   - 退出动画：比进入快 20–30%，位移更小
+3. 入场、退场、切换、打断与收尾按[手感准则](references/motion-feel.md)设计，并补充以下实现约定：
    - 固定高度内容可用 `AnimatePresence mode="wait"` 避免新旧内容重叠
    - keyed 内容互换导致自动高度变化时读 Case 2，使用参与 layout 的容器 + `mode="popLayout"`
    - 内容、占位、被动兄弟和外框需要共同连续变化时先读 Case 9，按层分配动画责任；不要只动画最外层

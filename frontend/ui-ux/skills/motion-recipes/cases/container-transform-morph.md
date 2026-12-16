@@ -452,8 +452,8 @@ function LaunchOverlay({ launch, progress, radius, onClose }: Props) {
 1. **只在合适时接管**：手势开始时内容滚动在顶部，且移动以纵向下拉为主（约 6px 后判断方向）；横向或向上滑动、内容可滚动时交给原生滚动。浮层上 `touch-action: none`（或在可滚动区域上非 passive 的 `touchmove` 中 `preventDefault`），Pointer Events 让鼠标与触屏共用一套逻辑。
 2. **跟手但有阻尼**：拖动偏移 `d` 映射为 `scale = 1 - 0.25·d / (d + 260)` 与 `y = 0.35·d`（缩放原点在顶部），越往下越沉；遮罩 / 背景随 `d` 渐显（如遮罩不透明度 × `(1 - d / 320)`），让用户看到「下面还有列表」。向上拖用橡皮筋。
 3. **接住时从当前值继续**：`pointerdown` 时先 `drag.stop()`，把当前偏移记为起点，之后 `drag = 起点 + 手指位移`。若每次按下都从 0 开始计算，弹回途中再次按住会跳。
-4. **松手按投影判定**：速度取最近约 100ms 的指针采样（松手前 50ms 内没有移动视为 0），按 Apple 的减速投影 `d + (v / 1000)·0.998 / (1 - 0.998)` 估算落点；落点超过阈值（如 140px）且速度不向上 → 关闭，否则带着松手速度弹回（spring `velocity`）。不要只用最后一帧的速度，噪声很大。
-5. **关闭从拖动后的状态起飞**：几何（策略 B 的矩形 / 策略 C 的进度）飞回源元素的同时，`drag` 以同一条弹簧、带着松手速度回到 0；起飞第一帧就是松手时缩小、下移的样子，不会先「弹回原尺寸」再飞走。
+4. **松手按投影判定**：速度取最近约 100ms 的指针采样（松手前 50ms 内没有移动视为 0），按 Apple 的减速投影 `d + (v / 1000)·0.998 / (1 - 0.998)` 估算落点；落点超过阈值（如 140px）且速度不向上 → 关闭，否则带着松手速度弹回（spring `velocity`，必须是 `stiffness` / `damping` 弹簧，见下方代码）。不要只用最后一帧的速度，噪声很大。
+5. **关闭从拖动后的状态起飞**：几何（策略 B 的矩形 / 策略 C 的进度）飞回源元素的同时，`drag` 以快慢相近的弹簧、带着松手速度回到 0；起飞第一帧就是松手时缩小、下移的样子，不会先「弹回原尺寸」再飞走。
 6. **减少动态效果**：拖动仍然 1:1 跟手（直接操作），松手后的关闭改为原地淡出。
 
 ```tsx
@@ -461,6 +461,11 @@ const DECELERATION = 0.998;
 const project = (v: number) => ((v / 1000) * DECELERATION) / (1 - DECELERATION);
 const DISMISS_DISTANCE = 140;
 const rubberBand = (o: number, dim: number, c = 0.55) => (o * dim * c) / (dim + c * o);
+
+// 较新的 Motion 会忽略 duration / visualDuration 弹簧的 velocity，松手的惯性就丢了。
+// 18.4 与上文 { duration: 0.5, bounce: 0 } 的半程时间一致；几何弹簧改了时长，这里同比调整。
+const FREQUENCY = 18.4;
+const RELEASE_SPRING = { type: "spring" as const, stiffness: FREQUENCY ** 2, damping: 2 * FREQUENCY, mass: 1 };
 
 const drag = useMotionValue(0);
 const dragScale = useTransform(drag, (d) => 1 - (0.25 * Math.max(0, d)) / (Math.max(0, d) + 260));
@@ -494,10 +499,10 @@ function onPointerUp(e: React.PointerEvent) {
   const velocity =
     last.t > first.t && e.timeStamp - last.t < 50 ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0;
   if (velocity >= 0 && drag.get() + project(velocity) > DISMISS_DISTANCE) {
-    animate(drag, 0, { ...SPRING, velocity }); // 与几何同一条弹簧，从当前缩小状态起飞
+    animate(drag, 0, { ...RELEASE_SPRING, velocity }); // 与几何快慢一致，从当前缩小状态起飞
     close(); // 策略 B：切到 closing 相位；策略 C：animate(progress, 0, SPRING)
   } else {
-    animate(drag, 0, { ...SPRING, velocity }); // 带着松手速度弹回
+    animate(drag, 0, { ...RELEASE_SPRING, velocity }); // 带着松手速度弹回
   }
 }
 ```
@@ -692,7 +697,7 @@ function onPointerUp(e: React.PointerEvent) {
 
 **原因**：判定关闭后立即把拖动偏移归零（`jump(0)`）或用单独的快速动画归零。
 
-**修复**：偏移与几何用同一条弹簧、带着松手速度一起回到 0，从当前缩小下移的状态连续飞回源元素。
+**修复**：偏移用与几何快慢相近的物理参数弹簧、带着松手速度一起回到 0，从当前缩小下移的状态连续飞回源元素。
 
 ---
 
@@ -706,7 +711,7 @@ function onPointerUp(e: React.PointerEvent) {
 | 旧内容淡出 | `0.1–0.2s`，无 delay |
 | 遮罩 | 进 `0.32s` + delay `0.12s` / 退 `0.18s` |
 | 相位定时器 | opening → open 约 `520ms`；closing → closed 约 `600ms` |
-| 拖动关闭 | 缩放 `1 - 0.25·d/(d+260)`、位移 `0.35·d`；投影落点阈值约 `140px`；关闭 / 弹回与几何同一条弹簧并带松手速度 |
+| 拖动关闭 | 缩放 `1 - 0.25·d/(d+260)`、位移 `0.35·d`；投影落点阈值约 `140px`；关闭 / 弹回用与几何快慢相近的 `stiffness` / `damping` 弹簧并带松手速度 |
 | 策略 C 进度 | `spring`，`duration: 0.5`，`bounce: 0`；新内容进度区间 `0.5–0.85`；背景 `scale 1 → 2.4`，`opacity` 在进度 `0–0.7` 内淡出；圆角 `mix(短边 / 2, 终点圆角, p²)` |
 
 ---

@@ -100,6 +100,11 @@ Agent 完成实现后应如何向用户汇报。
 - 含多策略完整模板的 case 可到约 600 行（如 Case 1、7）；超过 400 行时先删冗余解释，把可直接复用的组件代码移到 `assets/`，仍然过长再拆成独立 case
 - 避免冗余解释：Agent 已经很聪明，只写它不知道的
 
+### 通用准则与 case 的分工
+
+- 换个组件仍然成立的结论（时长关系、打断、收尾、验证方法）写进 `references/motion-feel.md`，case 中引用，不重复展开
+- 准则中的数字注明来源：标「实测」的要有逐帧数据，并且逐项关掉对比过；只是经验取值就不要写成实测
+
 ### 验收清单要求
 
 - 每个 case 必须有验收清单
@@ -115,7 +120,10 @@ motion-recipes/
 ├── SKILL.md                           # 主索引（Agent 入口）
 ├── CONTRIBUTING.md                    # 本文件（维护指南）
 ├── assets/
-│   └── flow-transition.tsx            # Case 9 组件模板
+│   ├── flow-transition.tsx            # Case 9 组件模板
+│   └── shared-surface.tsx             # Case 11 组件模板
+├── references/
+│   └── motion-feel.md                 # 与场景无关的手感准则
 └── cases/
     ├── layout-id-nav-switch.md        # Case 1
     ├── ...                            # Case 2, 3, ...
