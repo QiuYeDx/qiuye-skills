@@ -1,0 +1,4 @@
+interface:
+  display_name: "应用走查"
+  short_description: "逐页截图、实际操作并对照代码，交出有证据、排好先后的改进清单。"
+  default_prompt: "使用 $app-ui-walkthrough 走查这个应用：列出全部页面和状态，截图逐张看，实际操作并核实问题，整理成带标注截图、分好批次的报告，先不改代码。"

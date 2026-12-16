@@ -14,7 +14,7 @@
 
 ```text
 qiuye-skills/
-├── dev/                            # 维护资料：spec-driven-ai-coding、project-pitfall-guard 的测试与验证，不随安装分发
+├── dev/                            # 维护资料：spec-driven-ai-coding、project-pitfall-guard、app-ui-walkthrough 的测试与验证，不随安装分发
 ├── common/dev/skills/
 │   ├── spec-driven-ai-coding/
 │   │   ├── SKILL.md
@@ -57,6 +57,14 @@ qiuye-skills/
     │   ├── agents/openai.yaml
     │   ├── references/
     │   └── evals/scenarios.md
+    ├── app-ui-walkthrough/
+    │   ├── SKILL.md
+    │   ├── agents/openai.yaml
+    │   ├── references/
+    │   │   ├── capture.md
+    │   │   ├── lenses.md
+    │   │   └── report.md
+    │   └── scripts/shoot.mjs
     ├── qiuye-edge-gradient-mask/
     │   ├── SKILL.md
     │   └── agents/openai.yaml
@@ -157,6 +165,22 @@ npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill project-pitfa
 
 ```bash
 npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill qiuye-ui-quality
+```
+
+---
+
+#### `app-ui-walkthrough` — 应用走查
+
+把整个运行中的应用逐页看一遍，交出有证据、排好先后的改进清单。流程是：列全页面与状态 → 批量截底图 → 逐张看图 → 实际操作 → 对照代码找出“支持却没有入口”的功能 → 逐条核实 → 分成“现在就不对 / 该有但没有 / 统一和精致”三组并给出分批建议。默认只看不改，报告写明没查到的范围。
+
+附 [取证方法](frontend/ui-ux/skills/app-ui-walkthrough/references/capture.md)、[走查视角](frontend/ui-ux/skills/app-ui-walkthrough/references/lenses.md) 与 [报告写法](frontend/ui-ux/skills/app-ui-walkthrough/references/report.md)。`scripts/shoot.mjs` 用无头 Chrome 批量截图（Node 22+，无 npm 依赖）：支持页面 × 窗口 × 主题矩阵、真实点击与输入、红框标注、拼对照图；打不开、等不到、点不到时直接报失败，不留下废图，并提示页面报错、横向溢出和完全相同的截图。
+
+与 `qiuye-ui-quality` 的分工：本 Skill 负责全面看一遍并排出先后，`qiuye-ui-quality` 负责把某个界面做好、修到位。
+
+**适用请求：** 走查、逐页检查、体验评审、封版前检查、找缺少的信息或功能、梳理优化空间。
+
+```bash
+npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill app-ui-walkthrough
 ```
 
 ---
@@ -315,4 +339,4 @@ npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill <skill-name>
 ## 其他目录
 
 - `docs/开发设计文档/`：技能的设计文档、执行计划与审查 / 修复记录，不参与安装
-- `dev/`：技能的回归测试、评估场景与验证日志（`spec-driven-ai-coding`、`project-pitfall-guard`），不含 `SKILL.md`，不参与安装
+- `dev/`：技能的回归测试、评估场景与验证日志（`spec-driven-ai-coding`、`project-pitfall-guard`、`app-ui-walkthrough`），不含 `SKILL.md`，不参与安装
