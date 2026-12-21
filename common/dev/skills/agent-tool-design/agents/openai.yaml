@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agent 工具设计与审查"
+  short_description: "让模型理解上下文、选择工具和表达结果，让代码核实权限、执行动作并返回事实。"
+  default_prompt: "使用 $agent-tool-design 审查这段多轮对话和工具实现，找出意图、目标、授权或执行结果在哪一步丢失，给出最小修复建议和验证方法。"

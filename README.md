@@ -46,6 +46,10 @@ qiuye-skills/
 │   │   │   ├── render_overall.py
 │   │   │   └── spec_core.py
 │   │   └── examples/
+│   ├── agent-tool-design/
+│   │   ├── SKILL.md
+│   │   ├── agents/openai.yaml
+│   │   └── references/cases.md
 │   └── project-pitfall-guard/
 │       ├── SKILL.md
 │       ├── agents/openai.yaml
@@ -137,6 +141,20 @@ v2.1 将前端设计与渲染审查接入 S/M/L：写 UI 前明确项目参照�
 
 ```bash
 npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill spec-driven-ai-coding
+```
+
+---
+
+#### `agent-tool-design` — Agent 工具设计与审查
+
+[开发与 Review 指南](common/dev/skills/agent-tool-design/SKILL.md)帮助划分模型和程序的职责。模型结合多轮语境判断意图、选择工具和目标、组织回复。程序核实身份与授权，精确执行动作并返回可验证的事实。
+
+从用户原话追到实际投递，定位关键词拦截、上下文丢失、选错对象、重复执行和固定话术等问题。附[选图、多轮改口与主动通知案例](common/dev/skills/agent-tool-design/references/cases.md)，区分模型判断、程序校验和验证证据。
+
+适用于开发、重构或只读审查带工具调用的 AI 助手、插件和对话功能。
+
+```bash
+npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill agent-tool-design
 ```
 
 ---
