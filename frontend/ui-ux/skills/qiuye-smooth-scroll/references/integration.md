@@ -92,6 +92,10 @@ function releaseSmoothScrollLock() {
 }
 ```
 
+QiuYe UI 从 ImageViewer 1.4.2、MarkdownRenderer 1.1.1 起，自带的 `hooks/use-prevent-scroll.ts` 已写入同一个 `data-smooth-scroll-locked` 计数，直接配合模板即可，不需要再改这个 hook。项目里若留有旧版本的本地改动（例如自定义的标记名），更新组件时改用组件库版本，并把控制器识别的标记名统一过来；不要在消费端长期保留私有改动，下次更新会被覆盖。
+
+验证方法：滚轮惯性尚未结束时打开图片预览，`scrollY` 应立即停住，`html` 上的 `lenis` 类被移除；关闭后标记消失，滚轮恢复平滑。
+
 多个 overlay 必须使用相同计数协议，或接入项目已有的集中锁管理器。不要在嵌套弹窗关闭时直接移除别人的锁。
 
 一般内部容器由 `allowNestedScroll` 识别；有独立 wheel 语义的图表、地图或面板可用 `data-lenis-prevent-wheel`，按需添加 overscroll-behavior。验证容器中部与边界处的滚动链行为。
