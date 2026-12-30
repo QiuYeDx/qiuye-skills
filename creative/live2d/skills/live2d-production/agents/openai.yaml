@@ -1,0 +1,4 @@
+interface:
+  display_name: "Live2D 角色制作与审美复核"
+  short_description: "从人设、分层补画到九向绑定、表情和实机验收，逐帧排查变形与失真"
+  default_prompt: "使用 $live2d-production 根据我的角色参考制作可运行的 Live2D，先确认正脸和高风险转向，再用同机位对照检查神态、遮挡和运动。"

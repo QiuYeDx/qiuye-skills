@@ -14,7 +14,7 @@
 
 ```text
 qiuye-skills/
-├── dev/                            # 维护资料：spec-driven-ai-coding、project-pitfall-guard、app-ui-walkthrough 的测试与验证，不随安装分发
+├── dev/                            # 维护资料：spec-driven-ai-coding、project-pitfall-guard、app-ui-walkthrough、live2d-production 的测试与验证，不随安装分发
 ├── common/dev/skills/
 │   ├── spec-driven-ai-coding/
 │   │   ├── SKILL.md
@@ -55,6 +55,16 @@ qiuye-skills/
 │       ├── agents/openai.yaml
 │       ├── references/project-pitfall-guard-contract.md
 │       └── scripts/bootstrap_project_pitfall_guard.py
+├── creative/live2d/skills/
+│   └── live2d-production/
+│       ├── SKILL.md
+│       ├── agents/openai.yaml
+│       ├── cases/first-proof.md
+│       ├── references/
+│       └── scripts/
+│           ├── check_model.py
+│           ├── make_probe.py
+│           └── review_sheet.py
 └── frontend/ui-ux/skills/
     ├── qiuye-ui-quality/
     │   ├── SKILL.md
@@ -167,6 +177,20 @@ npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill agent-tool-de
 
 ```bash
 npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill project-pitfall-guard
+```
+
+---
+
+### creative/live2d — Live2D 角色制作
+
+#### `live2d-production` — 从人设到实机的角色制作与审美复核
+
+[制作与 Review 指南](creative/live2d/skills/live2d-production/SKILL.md)适合从零定制 Live2D、迭代现有模型、检查转头和表情，以及验证 Cubism 交付物与 VTube Studio 适配。先确定角色特征、正面和高风险角度，沿着素材、遮挡、网格、关键形、物理与宿主逐项定位。附[角色小样示例](creative/live2d/skills/live2d-production/cases/first-proof.md)和[同帧审片方法](creative/live2d/skills/live2d-production/references/review.md)。
+
+可用 Python 3.10+ 静态检查模型目录或 ZIP、生成九向测试动作。审片脚本使用 FFmpeg、ffprobe 和 Pillow。实际模型导出与渲染需相应的制作工具或播放器。[回归测试与项目副本同步](dev/live2d-production/README.md)单独维护。
+
+```bash
+npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill live2d-production
 ```
 
 ---
@@ -357,4 +381,4 @@ npx skills add https://github.com/qiuyedx/qiuye-skills.git --skill <skill-name>
 ## 其他目录
 
 - `docs/开发设计文档/`：技能的设计文档、执行计划与审查 / 修复记录，不参与安装
-- `dev/`：技能的回归测试、评估场景与验证日志（`spec-driven-ai-coding`、`project-pitfall-guard`、`app-ui-walkthrough`），不含 `SKILL.md`，不参与安装
+- `dev/`：技能的回归测试、评估场景与验证日志（`spec-driven-ai-coding`、`project-pitfall-guard`、`app-ui-walkthrough`、`live2d-production`），不含 `SKILL.md`，不参与安装
