@@ -121,7 +121,9 @@ motion-recipes/
 ├── CONTRIBUTING.md                    # 本文件（维护指南）
 ├── assets/
 │   ├── flow-transition.tsx            # Case 9 组件模板
-│   └── shared-surface.tsx             # Case 11 组件模板
+│   ├── shared-surface.tsx             # Case 11 组件模板
+│   ├── route-capture.ts               # Case 12 路由提交与取消
+│   └── route-transition.html          # Case 12 离线实验
 ├── references/
 │   └── motion-feel.md                 # 与场景无关的手感准则
 └── cases/

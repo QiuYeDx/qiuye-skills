@@ -3,16 +3,16 @@ name: motion-recipes
 description: >-
   Motion (motion/react, framer-motion) 动效实现案例集：layoutId 导航与共享元素、AnimatePresence
   内容切换、auto-height 与连续布局过渡、列表增删重排、容器变形（卡片 / 按钮展开成面板、图标长成应用）、
-  Material 淡出穿过 / 共享轴、共享浮层换目标、鼠标分层视差；另附通用手感准则：入场、退场、切换、
-  打断与收尾。Use when implementing or fixing a concrete Motion animation such as layout animation,
-  dynamic height, popLayout, shared element, container transform, fade through / shared axis or
-  pointer parallax, or when an existing transition feels 生硬、不跟手、一顿一顿、快速操作时乱飞.
+  Material 淡出穿过 / 共享轴、共享浮层换目标、鼠标分层视差、同文档跨页转场（View Transitions）。另附入场、退场、切换、
+  打断与收尾的通用手感准则。Use when implementing or fixing Motion animations or same-document route
+  transitions, including layout animation, dynamic height, popLayout, shared elements, container transforms,
+  fade through, shared axis and pointer parallax, or when an interaction feels 生硬、不跟手、一顿一顿、快速操作时乱飞.
   Not for naming an effect or auditing motion across an app.
 ---
 
 # Motion Recipes — 动效案例集
 
-经过实战验证的 Motion 动效实现方案集合。每个 case 提供完整的模板代码、设计原则、常见坑位与修复策略，让 AI Agent 在类似场景下能快速、稳定地产出可维护的动效代码。
+经过实战验证的 Motion 动效与浏览器跨页转场方案集合。每个 case 提供完整的模板代码、设计原则、常见坑位与修复策略，让 AI Agent 在类似场景下能快速、稳定地产出可维护的动效代码。
 
 ## 使用方式
 
@@ -50,6 +50,7 @@ description: >-
 | 同一区域内容互换：无关内容（标签）/ 前后步骤 / 进入下一级 | Case 10 |
 | 卡片插画跟随鼠标的分层视差 | Case 8 |
 | 多个目标共用一个浮层，在目标之间滑动并变形 | Case 11 |
+| 顶部导航切换客户端路由，新页要在播放中响应首击 | Case 12 |
 | 动效已有，但手感生硬、打断时停顿或乱飞 | [手感准则](references/motion-feel.md) |
 
 ---
@@ -117,6 +118,7 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 8 | 鼠标驱动的分层 2.5D 视差 | [cases/pointer-layered-parallax.md](cases/pointer-layered-parallax.md) | 卡片配图跟随鼠标、SVG / 图片分层、共享弹簧坐标、轻微倾斜、退出归位、减少动态效果；不用于滚动视差 |
 | 9 | 连续布局过渡（Flow-aware content transitions） | [cases/continuous-layout-transitions.md](cases/continuous-layout-transitions.md) | 内容淡入淡出、真实占位伸缩、相邻元素让位、退出与草稿保留、条件间距、嵌套跟随；附独立组件模板 |
 | 11 | 共享浮层换目标 | [cases/shared-surface-retargeting.md](cases/shared-surface-retargeting.md) | Tooltip 组 / 导航下拉 / 图表读数共用一个浮层、滑动变形、内容交叉淡入、节奏插值、按帧采样速度、边缘渐隐；附组件模板 |
+| 12 | 同文档跨页转场与新页首击 | [cases/same-document-route-transition.md](cases/same-document-route-transition.md) | View Transitions、Next.js App Router、旧根快照、标题交接、首击与历史位置，附 TypeScript 模板和离线实验 |
 
 > 更多 case 持续补充中。新增 case 请参考 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -139,6 +141,7 @@ const EASE_OUT_QUAD = [0.25, 0.46, 0.45, 0.94] as const;
 | 「配图跟随鼠标有立体层次」「layered / pointer parallax、card tilt」 | 8 |
 | 「内容一边淡入一边撑开，下面元素别瞬移」「外框平滑但里面还闪」「间距最后不要突然消失」「主动变化和被动让位都要有始有终」 | 9 |
 | 「提示在按钮之间滑过去，不要一个个闪」「导航下拉在菜单之间平滑变形」「快速划过时浮层乱飞」 | 11 |
+| 「点顶部导航换页要连贯」「View Transitions 里首篇文章要点两次」「换路由时标题重影」 | 12 |
 | 「动画有点生硬 / 不够自然」「连续操作时一顿一顿」「最后会跳一下」「切换像闪了一下」 | [手感准则](references/motion-feel.md) |
 
 Case 9 是本 Skill 的效果约定名（连续布局过渡），不是 Motion API；组合实现可用 [组件模板](assets/flow-transition.tsx)。

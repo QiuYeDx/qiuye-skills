@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>两个标题怎样交接 · View Transitions</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --paper: light-dark(#faf9f7, #151617);
+        --ink: light-dark(#202126, #edece9);
+        --accent: light-dark(#735b25, #e7cf96);
+        --link: light-dark(#165ab6, #9dbfff);
+        --rule: color-mix(in srgb, var(--ink) 15%, transparent);
+        --quiet: color-mix(in srgb, var(--ink) 70%, transparent);
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.7 system-ui, sans-serif;
+      }
+      * { box-sizing: border-box }
+      body { margin: 0 auto; max-width: 51rem; padding: 0 6vw 3rem }
+      header { padding: clamp(20px, 7vh, 64px) 0 1.1rem; border-bottom: 1px solid var(--rule) }
+      nav, .settings, label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem }
+      nav { justify-content: space-between }
+      nav span { color: var(--accent); font: 12px ui-monospace, monospace; letter-spacing: .12em }
+      nav a { display: inline-block; padding: 6px 14px; border-radius: 2rem }
+      a { color: inherit; text-decoration: none }
+      a[aria-current] { color: var(--paper); background: var(--ink) }
+      .settings { gap: .6rem 1.3rem; margin-top: 1.4rem; font-size: 14px }
+      select { font: inherit; background: var(--paper); color: var(--ink); padding: .35rem; border-radius: 8px; border: 1px solid var(--rule) }
+      input { width: 18px; height: 18px; accent-color: var(--link); margin: 0 }
+      label, select, input { cursor: pointer }
+      :focus-visible { outline: 2px solid var(--link); outline-offset: 4px }
+      output { display: block; min-height: 2lh; margin-top: .85rem; color: var(--quiet); font-size: .875rem }
+      main { padding-top: clamp(32px, 8vh, 88px) }
+      small { color: var(--accent); font: 12px ui-monospace, monospace; letter-spacing: .16em }
+      h1 { margin: 8px 0 16px; font-size: clamp(36px, 8vw, 64px); letter-spacing: -.035em; line-height: 1.25 }
+      p { margin-top: 0; color: var(--quiet) }
+      main a { display: block; margin-top: 40px; padding: 20px 0; border-block: 1px solid var(--rule); color: var(--link) }
+      main a:hover { text-decoration: underline }
+
+      /* Only the outgoing page supplies a root image. Keep the whole toolbar live. */
+      html[data-arrived] { view-transition-name: none }
+      html[data-trip]::view-transition { pointer-events: none }
+      html[data-trip]::view-transition-group(root) {
+        background: var(--paper);
+        clip-path: inset(var(--toolbar) 0 0);
+        animation: unveil 230ms cubic-bezier(.2,.72,.24,1) 90ms forwards;
+      }
+      html[data-trip]::view-transition-old(root) {
+        mix-blend-mode: normal;
+        opacity: 0;
+        animation: leave 90ms cubic-bezier(.35,0,.72,.63) backwards;
+      }
+      /* Intentional comparison. At 150 ms the old title still bleeds through. */
+      html[data-trip][data-ghost]::view-transition-old(root) { animation-fill-mode: both }
+      html[data-arrived] h1 { animation: settle 230ms cubic-bezier(.2,.72,.24,1) 90ms backwards }
+      @keyframes leave { from { opacity: 1 } to { opacity: .32 } }
+      @keyframes unveil { from { opacity: .68 } to { opacity: 0 } }
+      @keyframes settle { from { translate: 0 9px } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="切换栏目">
+        <span>VIEW TRANSITIONS</span>
+        <div><a href="#type">排版</a><a href="#photo">摄影</a></div>
+      </nav>
+      <div class="settings">
+        <label>播放方式
+          <select id="hold">
+            <option value="">连续播放</option>
+            <option value="89">停在 89 ms</option>
+            <option value="90">停在 90 ms</option>
+            <option value="150" selected>停在 150 ms</option>
+          </select>
+        </label>
+        <label><input id="ghost" type="checkbox"> 保留旧字</label>
+      </div>
+      <output aria-live="polite">点另一个栏目，再直接点淡入中的文章。按 Esc 结束定格。</output>
+    </header>
+    <main>
+      <small></small>
+      <h1></h1>
+      <p></p>
+      <a id="article"></a>
+    </main>
+
+    <script>
+      // Standalone hash navigation. In an app keep the router and replace render().
+      const pages = {
+        type: ["01 / TYPE", "文字排版", "留一点行距，让视线自然落到下一行。", "长标题该在哪里换行？"],
+        photo: ["02 / LIGHT", "光影观察", "同一片树叶，顺光看颜色，逆光看纹理。", "等一束透过叶片的光"]
+      }
+      const root = document.documentElement
+      const header = document.querySelector("header")
+      const hold = document.querySelector("#hold")
+      const ghost = document.querySelector("#ghost")
+      const output = document.querySelector("output")
+      const article = document.querySelector("#article")
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)")
+      let cancel
+      let generation = 0
+
+      function render(key, detail) {
+        const [eyebrow, title, intro, post] = pages[key]
+        document.querySelector("small").textContent = eyebrow
+        document.querySelector("h1").textContent = detail ? post : title
+        document.querySelector("p").textContent = detail ? "已收到文章链接的点击。" : intro
+        article.href = "#" + key + (detail ? "" : "/1")
+        article.textContent = detail ? "← 回到栏目" : post + "  ↗"
+        for (const link of document.querySelectorAll("nav a")) {
+          if (link.hash === "#" + key) link.setAttribute("aria-current", "page")
+          else link.removeAttribute("aria-current")
+        }
+      }
+
+      function navigate(initial = false) {
+        const id = ++generation
+        cancel?.()
+        const key = /^#photo(?:\/1)?$/.test(location.hash) ? "photo" : "type"
+        const detail = location.hash.endsWith("/1")
+        if (initial || detail || !document.startViewTransition || reduce.matches || document.hidden) {
+          render(key, detail)
+          if (detail) output.textContent = "一次点击已进入文章。可以返回栏目继续试验。"
+          else if (!document.startViewTransition || reduce.matches) output.textContent = "当前环境直接换页，链接仍然可用。"
+          return
+        }
+
+        const events = new AbortController()
+        const { signal } = events
+        let transition
+        let committed = false
+        function commit() {
+          if (id !== generation || committed) return
+          committed = true
+          render(key, detail)
+        }
+        function clear() {
+          if (signal.aborted) return
+          events.abort()
+          delete root.dataset.trip
+          delete root.dataset.arrived
+          delete root.dataset.ghost
+          root.style.removeProperty("--toolbar")
+          cancel = undefined
+          output.textContent = "切换栏目比较效果。勾上「保留旧字」再切换，观察标题重影。"
+        }
+        function stop() {
+          if (signal.aborted) return
+          transition?.skipTransition()
+          commit()
+          clear()
+        }
+        cancel = stop
+        root.dataset.trip = ""
+        if (ghost.checked) root.dataset.ghost = ""
+        root.style.setProperty("--toolbar", Math.max(0, header.getBoundingClientRect().bottom) + "px")
+        try {
+          transition = document.startViewTransition(() => {
+            commit()
+            if (!signal.aborted) root.dataset.arrived = ""
+          })
+        } catch {
+          stop()
+          return
+        }
+        for (const event of ["pointerdown", "keydown", "wheel", "resize", "pagehide"]) {
+          window.addEventListener(event, stop, { capture: true, passive: true, signal })
+        }
+        reduce.addEventListener("change", stop, { signal })
+        document.addEventListener("visibilitychange", stop, { signal })
+        transition.ready.then(() => {
+          if (signal.aborted || !hold.value) return
+          for (const animation of document.getAnimations()) {
+            if (!animation.effect?.pseudoElement?.startsWith("::view-transition") && animation.animationName !== "settle") continue
+            animation.pause()
+            animation.currentTime = Number(hold.value)
+          }
+          const box = article.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + 8, box.top + 24)
+          const result = article.contains(hit) ? "命中文章链接，可直接点击。" : "请在可见区域复查文章链接。"
+          output.textContent = hold.value + " ms · " + result + "按 Esc 结束定格。"
+        }, stop)
+        transition.finished.then(clear, stop)
+      }
+      window.addEventListener("hashchange", () => navigate())
+      navigate(true)
+    </script>
+  </body>
+</html>
